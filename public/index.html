@@ -1,0 +1,51 @@
+<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ফ্রি ইমেজ স্টুডিও</title>
+<style>
+:root{--bg:#f2f5f7;--fg:#10181c;--card:#fff;--ac:#0f766e;--mut:#5d6b72;--bd:#d6dee2}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1417;--fg:#e8f0f2;--card:#151f23;--ac:#2dd4bf;--mut:#8fa1a8;--bd:#25343a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:620px;margin:auto;padding:16px}h1{font-size:1.35rem;margin:.3em 0 .8em}
+nav{display:flex;gap:6px;margin-bottom:12px}
+nav button{flex:1;padding:10px 4px;border:1px solid var(--bd);background:var(--card);color:var(--fg);border-radius:8px;font:inherit}
+nav button.on{background:var(--ac);color:var(--bg);border-color:var(--ac);font-weight:600}
+.box{display:grid;gap:10px;padding:14px;border:1px solid var(--bd);border-radius:8px;background:var(--card)}
+textarea,select,input[type=password]{width:100%;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+.go{padding:12px;border:0;border-radius:8px;background:var(--ac);color:var(--bg);font:inherit;font-weight:700}
+.go:disabled{opacity:.5}img{max-width:100%;border-radius:8px}small,a{color:var(--mut)}
+button:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+</style></head><body><main>
+<h1>ফ্রি ইমেজ স্টুডিও</h1>
+<nav><button data-m="txt2img" class="on">তৈরি</button><button data-m="transform">ছবি→ছবি</button><button data-m="edit">এডিট</button></nav>
+<div class="box">
+<div id="up" hidden><input type="file" id="file" accept="image/*"><img id="pv" hidden alt="আপলোড করা ছবি"></div>
+<textarea id="p" rows="3" placeholder="ইংরেজিতে লেখো, যেমন: a red fox in snow, watercolor"></textarea>
+<div id="st" hidden><label>বদলের পরিমাণ: <b id="sv">0.6</b><input type="range" id="s" min="0.1" max="1" step="0.05" value="0.6" style="width:100%"></label></div>
+<select id="sz"><option value="512x512">স্কোয়ার</option><option value="512x768">লম্বা</option><option value="768x512">চওড়া</option></select>
+<input type="password" id="code" placeholder="অ্যাক্সেস কোড" hidden>
+<button class="go" id="go">তৈরি করো</button><small id="msg"></small></div>
+<div id="out" style="margin-top:14px"></div></main>
+<script>
+const $=i=>document.getElementById(i);let mode='txt2img',img=null,W=512,H=512;
+const pre={transform:.75,edit:.4},hint={txt2img:'ইংরেজিতে লেখো, যেমন: a red fox in snow, watercolor',transform:'নতুন স্টাইল লেখো, যেমন: anime style portrait',edit:'কী বদলাতে চাও? যেমন: sunset orange sky'};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+ mode=b.dataset.m;const t=mode==='txt2img';$('up').hidden=t;$('st').hidden=t;$('sz').hidden=!t;$('p').placeholder=hint[mode];
+ if(!t){$('s').value=pre[mode];$('sv').textContent=pre[mode]}});
+$('s').oninput=()=>$('sv').textContent=$('s').value;
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{
+ const k=Math.min(1,512/Math.max(im.width,im.height));
+ W=Math.max(64,Math.round(im.width*k/64)*64);H=Math.max(64,Math.round(im.height*k/64)*64);
+ const c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').drawImage(im,0,0,W,H);
+ const u=c.toDataURL('image/jpeg',.9);img=u.split(',')[1];$('pv').src=u;$('pv').hidden=false};im.src=URL.createObjectURL(f)};
+fetch('/api/status').then(r=>r.json()).then(s=>{$('code').hidden=!s.locked;$('msg').textContent='সক্রিয় provider: '+s.providers.join(', ')});
+$('go').onclick=async()=>{
+ const t=mode==='txt2img';if(!$('p').value.trim())return;
+ if(!t&&!img){$('msg').textContent='আগে একটা ছবি বেছে নাও';return}
+ const [w,h]=t?$('sz').value.split('x').map(Number):[W,H];
+ $('go').disabled=true;$('msg').textContent='তৈরি হচ্ছে… ফ্রি সার্ভারে ১–২ মিনিট লাগতে পারে';
+ try{
+  const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json','x-code':$('code').value},body:JSON.stringify({mode:t?'txt2img':'img2img',prompt:$('p').value,image:t?null:img,strength:$('s').value,w,h})});
+  const d=await r.json();if(!r.ok)throw new Error(d.error);
+  $('out').innerHTML='<img src="'+d.image+'" alt="ফলাফল"><p><a download="image.png" href="'+d.image+'">ডাউনলোড</a> <small>('+d.via+')</small></p>';$('msg').textContent='';
+ }catch(e){$('msg').textContent='ব্যর্থ: '+e.message}
+ $('go').disabled=false};
+</script></body></html>
